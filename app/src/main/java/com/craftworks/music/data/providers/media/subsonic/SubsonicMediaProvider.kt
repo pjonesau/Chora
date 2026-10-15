@@ -22,7 +22,6 @@ import com.craftworks.music.data.model.PlaylistListSort
 import com.craftworks.music.data.model.PlaylistRules
 import com.craftworks.music.data.model.ProviderFeature
 import com.craftworks.music.data.model.ProviderInfo
-import com.craftworks.music.data.model.ProviderType
 import com.craftworks.music.data.model.ScrobbleEvent
 import com.craftworks.music.data.model.ScrobbleMediaType
 import com.craftworks.music.data.model.SearchResponse
@@ -248,23 +247,22 @@ open class SubsonicMediaProvider : MediaProvider() {
         _salt = StringUtils.generateSalt(8)
         _token = StringUtils.md5Hash(providerData.password + _salt)
 
-        try {
+        val (res, finalUrl) = try {
             val response = service.ping()
-
-            val finalUrl = response.call.request.url.toString().substringBefore("rest/ping.view")
-            val res = response.body<SubsonicResponse>()
-
-            return AuthenticationResponse(
-                endpointUrl = finalUrl,
-                isAdmin = res.subsonicResponse.user?.adminRole ?: false,
-                providerType = when (res.subsonicResponse.type) {
-                    "navidrome" -> ProviderType.NAVIDROME
-                    else -> ProviderType.SUBSONIC
-                }
-            )
+            // The address the ping ended up at, after any redirects (http -> https, a moved
+            // server), so the dialogs can save that instead of the one typed in (#120).
+            val finalUrl = response.call.request.url.toString()
+                .takeIf { it.contains("rest/ping.view") }
+                ?.substringBefore("rest/ping.view")
+            response.body<SubsonicResponse>() to finalUrl
         } catch (e: Exception) {
             throw Exception("Failed to ping provider", e)
         }
+
+        return res.subsonicResponse.toAuthenticationResponse().copy(
+            // Only a real redirect rewrites the saved address, not a missing trailing slash.
+            endpointUrl = finalUrl?.takeIf { it.trimEnd('/') != providerData.url.trimEnd('/') }
+        )
     }
 
     override suspend fun createFavorite(
