@@ -70,7 +70,7 @@ fun SyncedLyricItem(
                 tween(lyricsAnimationSpeed, 0, CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f))
     )
 
-    if (lyric.lines[0].text.isEmpty()) {
+    if (lyric.lines.isEmpty() || lyric.lines[0].text.isEmpty()) {
         AnimatedContent(
             targetState = currentLyricIndex == index
         ) {

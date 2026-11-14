@@ -306,7 +306,7 @@ class ChoraMediaLibraryService : MediaLibraryService() {
 
         var seekPosMs: Long? = null
         val resolvingDataSourceFactory = ResolvingDataSource.Factory(
-            DefaultDataSource.Factory(this@ChoraMediaLibraryService, okHttpDataSourceFactory),
+            DefaultDataSource.Factory(this, okHttpDataSourceFactory),
             object : ResolvingDataSource.Resolver {
                 override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
                     val uri = dataSpec.uri

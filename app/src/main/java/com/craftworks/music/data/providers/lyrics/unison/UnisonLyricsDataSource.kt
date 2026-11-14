@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.media3.common.MediaMetadata
 import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.LyricSource
+import com.craftworks.music.data.model.LyricSourceCredit
 import com.craftworks.music.data.model.Lyrics
 import com.craftworks.music.data.model.LyricsLine
 import com.craftworks.music.data.model.SyncType
@@ -161,7 +162,24 @@ private fun HttpRequestBuilder.cacheHeader(ignoreCachedResponse: Boolean) {
         header(HttpHeaders.CacheControl, "max-stale=2592000")
 }
 
-private fun UnisonLyricsData.toLyrics(): Lyrics? {
+private fun UnisonLyricsData.toLyrics(): Lyrics? = parseLyrics()?.copy(credit = credit())
+
+/**
+ * Unison's guidelines ask for the song's page and the curator who submitted the lyrics to be
+ * credited; an entry without both has nothing to link to, so it gets the plain source credit.
+ */
+private fun UnisonLyricsData.credit(): LyricSourceCredit? {
+    val videoId = videoId ?: return null
+    val submitter = submitter ?: return null
+    return LyricSourceCredit(
+        songUrl = "https://unison.betterlyrics.org/song/$videoId",
+        curatorUrl = "https://unison.betterlyrics.org/curator/${submitter.keyId}",
+        curatorName = submitter.displayName,
+        curatorAvatar = submitter.avatarUrl
+    )
+}
+
+private fun UnisonLyricsData.parseLyrics(): Lyrics? {
     val text = lyrics?.takeIf { it.isNotBlank() } ?: return null
 
     return when (format) {

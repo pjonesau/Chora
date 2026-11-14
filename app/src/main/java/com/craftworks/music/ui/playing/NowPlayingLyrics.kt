@@ -58,6 +58,7 @@ import androidx.media3.session.MediaController
 import com.craftworks.music.R
 import com.craftworks.music.data.LyricsFlags
 import com.craftworks.music.data.model.LyricSource
+import com.craftworks.music.data.model.LyricSourceCredit
 import com.craftworks.music.data.model.LyricsAgentType
 import com.craftworks.music.data.model.providerId
 import com.craftworks.music.data.repository.LyricsState
@@ -232,8 +233,8 @@ fun LyricsView(
                     if (targetItemAfter != null) {
                         var finalScrollDelta = targetItemAfter.offset - scrollOffset
 
-                        if (lyrics.lines[(targetIndex - 1).coerceAtLeast(0)].lines.isEmpty() ||
-                            lyrics.lines[(targetIndex - 1).coerceAtLeast(0)].lines[0].text == "")
+                        val lineBefore = lyrics.lines[(targetIndex - 1).coerceAtLeast(0)]
+                        if (lineBefore.lines.isEmpty() || lineBefore.lines[0].text == "")
                             finalScrollDelta -= interludeHeight
 
                         state.animateScrollBy(
@@ -365,6 +366,7 @@ fun LyricsView(
                     ) {
                         LyricsSourceLabel(
                             source = lyrics.source,
+                            credit = lyrics.credit,
                             mediaController = mediaController,
                             color = color,
                             modifier = Modifier.weight(1f)
@@ -414,7 +416,7 @@ fun LyricsView(
                         if (lyrics.lines.size > 1) {
                             itemsIndexed(
                                 lyrics.lines,
-                                key = { index, lyric -> "${index}:${lyric.lines[0].text}" }
+                                key = { index, lyric -> "${index}:${lyric.startMs}" }
                             ) { index, lyric ->
                                 val alignment = agentAlignment[lyric.agentId] ?: lyricsAlignment
 
@@ -509,6 +511,7 @@ private fun getNextUpdateDelay(currentTime: Int, lyrics: List<Int>): Long {
 @Composable
 private fun LyricsSourceLabel(
     source: LyricSource,
+    credit: LyricSourceCredit?,
     mediaController: MediaController?,
     color: Color,
     modifier: Modifier = Modifier
@@ -523,8 +526,14 @@ private fun LyricsSourceLabel(
         else -> source.displayName
     }
 
+    // Unison asks for the curator who submitted the lyrics to be credited alongside it.
+    val sourceText = stringResource(R.string.now_playing_lyrics_source, name)
+    val text = credit?.let {
+        sourceText + " · " + stringResource(R.string.now_playing_lyrics_uploader_credit, it.curatorName)
+    } ?: sourceText
+
     Text(
-        text = stringResource(R.string.now_playing_lyrics_source, name),
+        text = text,
         style = MaterialTheme.typography.labelMedium,
         color = color.copy(alpha = 0.6f),
         modifier = modifier

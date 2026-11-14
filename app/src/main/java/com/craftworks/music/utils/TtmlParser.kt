@@ -146,6 +146,10 @@ private fun parseWords(
     }
 }
 
+/**
+ * Inserts an empty line (drawn as interlude dots) into every gap of more than [maxGapMs] between
+ * the end of one line and the start of the next.
+ */
 fun addInterludeLines(
     lyrics: List<LyricsLine>,
     maxGapMs: Int = 3000
@@ -156,7 +160,9 @@ fun addInterludeLines(
         val current = lyrics[i]
         yield(current)
 
-        val currentEnd = current.endMs ?: current.startMs
+        // Without an end time the gap is unknown; measuring from the start would put an
+        // interlude over the line itself, so it would never be highlighted.
+        val currentEnd = current.endMs ?: continue
         val next = lyrics[i + 1]
 
         if (next.startMs - currentEnd > maxGapMs) {

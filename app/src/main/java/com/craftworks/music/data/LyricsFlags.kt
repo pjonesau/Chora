@@ -111,7 +111,7 @@ object LyricsFlags {
             positionMs = positionMs,
             source = lyrics.source.name,
             syncType = lyrics.syncType.name,
-            lines = lyrics.lines.map { line ->
+            lines = lyrics.lines.filter { it.lines.isNotEmpty() }.map { line ->
                 val text = line.lines.joinToString(" / ") { it.text }
                 if (line.startMs < 0) text else "[${timestamp(line.startMs)}] $text"
             },
@@ -119,7 +119,9 @@ object LyricsFlags {
         )
     }
 
-    private fun linesHash(lyrics: Lyrics): Int = lyrics.lines.map { line ->
+    // The empty interlude lines the TTML parser adds between sung lines are left out, so a flag
+    // made before they existed still matches the same lyrics.
+    private fun linesHash(lyrics: Lyrics): Int = lyrics.lines.filter { it.lines.isNotEmpty() }.map { line ->
         line.startMs.toString() + line.lines.joinToString(" / ") { it.text }
     }.hashCode()
 
