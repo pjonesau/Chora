@@ -1,6 +1,5 @@
 package com.craftworks.music.data.providers.lyrics.unison
 
-import android.content.Context
 import androidx.media3.common.MediaMetadata
 import com.craftworks.music.data.model.Lyric
 import com.craftworks.music.data.model.LyricSource
@@ -18,19 +17,15 @@ import com.craftworks.music.utils.getTimeStamps
 import com.craftworks.music.utils.mmssToMilliseconds
 import com.craftworks.music.utils.parseTtml
 import com.craftworks.music.utils.separateBackgroundLyrics
-import dagger.hilt.android.qualifiers.ApplicationContext
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.ClientRequestException
-import io.ktor.client.plugins.cache.HttpCache
-import io.ktor.client.plugins.cache.storage.FileStorage
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.logging.SIMPLE
-import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -38,34 +33,22 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.appendPathSegments
 import io.ktor.serialization.kotlinx.json.json
-import io.ktor.utils.io.InternalAPI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val UserAgent = "Chora - Navidrome Client (https://github.com/CraftWorksMC/Chora)"
 
 @Singleton
-class UnisonLyricsDataSource @Inject constructor(
-    @ApplicationContext context: Context
-) {
-    @OptIn(InternalAPI::class)
+class UnisonLyricsDataSource @Inject constructor() {
     private val client = HttpClient(OkHttp) {
         install(ContentNegotiation) {
             json(Json {
                 ignoreUnknownKeys = true
                 isLenient = true
             })
-        }
-
-        install(HttpCache) {
-            val cacheDir = File(context.cacheDir, "unison_http_cache")
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-
-            publicStorage(FileStorage(cacheDir))
         }
 
         install(Logging) {
@@ -76,6 +59,11 @@ class UnisonLyricsDataSource @Inject constructor(
         expectSuccess = false
     }
 
+    /**
+     * [ignoreCachedResponse] is accepted for the shared call shape and ignored: Unison answers
+     * with `Cache-Control: no-store` or `Vary: *`, so there is never a cached response to skip.
+     */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun getLyrics(
         metadata: MediaMetadata?,
         ignoreCachedResponse: Boolean = false,
@@ -92,7 +80,7 @@ class UnisonLyricsDataSource @Inject constructor(
             // The ISRC names the recording, so it is tried first; the name search below runs only
             // when there is no ISRC, or when the identifier's entry turned out to be a different
             // edit of the song.
-            val byIsrc = isrc?.let { findByIsrc(it, durationMs, durationToleranceSeconds, ignoreCachedResponse) }
+            val byIsrc = isrc?.let { findByIsrc(it, durationMs, durationToleranceSeconds) }
             if (byIsrc != null) return@withContext byIsrc
 
             if (title == null) return@withContext null
@@ -103,7 +91,6 @@ class UnisonLyricsDataSource @Inject constructor(
                 parameter("duration", durationMs?.let { (it / 1000).toInt() })
 
                 header(HttpHeaders.UserAgent, UserAgent)
-                cacheHeader(ignoreCachedResponse)
             }.body<UnisonLyricsResponse>()
 
             return@withContext response.data?.toLyrics()
@@ -126,14 +113,12 @@ class UnisonLyricsDataSource @Inject constructor(
     private suspend fun findByIsrc(
         isrc: String,
         durationMs: Long?,
-        durationToleranceSeconds: Int,
-        ignoreCachedResponse: Boolean
+        durationToleranceSeconds: Int
     ): Lyrics? = try {
         val hits = client.get("https://unison.boidu.dev/lyrics/search") {
             parameter("q", isrc)
 
             header(HttpHeaders.UserAgent, UserAgent)
-            cacheHeader(ignoreCachedResponse)
         }.body<UnisonSearchResponse>().data.orEmpty()
 
         val hit = hits.firstOrNull {
@@ -146,20 +131,12 @@ class UnisonLyricsDataSource @Inject constructor(
             url { appendPathSegments("lyrics", hit.id.toString()) }
 
             header(HttpHeaders.UserAgent, UserAgent)
-            cacheHeader(ignoreCachedResponse)
         }.body<UnisonLyricsResponse>().data?.toLyrics()
     } catch (e: Exception) {
         // A failed identifier lookup must leave the name search a chance to answer.
         e.printStackTrace()
         null
     }
-}
-
-private fun HttpRequestBuilder.cacheHeader(ignoreCachedResponse: Boolean) {
-    if (ignoreCachedResponse)
-        header(HttpHeaders.CacheControl, "no-cache")
-    else
-        header(HttpHeaders.CacheControl, "max-stale=2592000")
 }
 
 private fun UnisonLyricsData.toLyrics(): Lyrics? = parseLyrics()?.copy(credit = credit())
