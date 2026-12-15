@@ -72,13 +72,8 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -109,7 +104,6 @@ import androidx.tv.material3.rememberDrawerState
 import com.craftworks.music.data.BottomNavItem
 import com.craftworks.music.data.model.ProviderFeature
 import com.craftworks.music.data.model.Screen
-import com.craftworks.music.data.model.favorite
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.settings.AppTheme
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
@@ -165,7 +159,6 @@ class MainActivity : ComponentActivity() {
                     val listener = object : Player.Listener {
                         override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) {
                             metadata = mediaMetadata
-                            Log.d("FAV", "metadata changed, favorite=${mediaMetadata.favorite}")
                             super.onPlaylistMetadataChanged(mediaMetadata)
                         }
 
@@ -176,7 +169,6 @@ class MainActivity : ComponentActivity() {
 
                         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                             metadata = mediaController?.withRadioTitle(mediaMetadata)
-                            Log.d("FAV", "metadata changed, favorite=${mediaMetadata.favorite}")
                             super.onMediaMetadataChanged(mediaMetadata)
                         }
                     }
@@ -242,16 +234,9 @@ class MainActivity : ComponentActivity() {
 
                     onBackPressedDispatcher.addCallback(this, backCallback)
 
-                    val density = LocalDensity.current
                     Scaffold(
                         bottomBar = {
-                            Box(Modifier.onSizeChanged {
-                                println("INSETS railWidthPx=${it.width} (${with(density) { it.width.toDp() }})")
-                            }.onGloballyPositioned {
-                                println("INSETS railX=${it.positionInWindow().x} railRight=${it.boundsInWindow().right}")
-                            }) {
-                                AnimatedBottomNavBar(navController, scaffoldState)
-                            }
+                            AnimatedBottomNavBar(navController, scaffoldState)
                         },
                         contentColor = MaterialTheme.colorScheme.onBackground,
                         containerColor = Color.Transparent,
@@ -281,7 +266,6 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             })
 
-                                        println("Recomposing sheetcontent")
                                         NowPlayingContent(
                                             mediaController = mediaController,
                                             metadata = metadata,
