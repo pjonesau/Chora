@@ -3,7 +3,6 @@ package com.craftworks.music.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
-import com.craftworks.music.data.model.LibraryType
 import com.craftworks.music.data.model.MediaQuery
 import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.SortOrder
@@ -11,7 +10,6 @@ import com.craftworks.music.data.model.id
 import com.craftworks.music.data.model.setFavorite
 import com.craftworks.music.data.model.setRating
 import com.craftworks.music.data.repository.SongRepository
-import com.craftworks.music.data.repository.StarredRepository
 import com.craftworks.music.managers.DataRefreshManager
 import com.craftworks.music.managers.settings.LocalDataSettingsManager
 import com.craftworks.music.managers.settings.MiscSettingsManager
@@ -30,7 +28,6 @@ import javax.inject.Inject
 @HiltViewModel
 class SongsScreenViewModel @Inject constructor(
     private val songRepository: SongRepository,
-    private val starredRepository: StarredRepository,
     private val localDataSettingsManager: LocalDataSettingsManager,
     private val miscSettingsManager: MiscSettingsManager
 ) : ViewModel() {
@@ -55,25 +52,27 @@ class SongsScreenViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            launch {
-                combine(
-                    localDataSettingsManager.sortSong,
-                    localDataSettingsManager.sortSongOrder,
-                    localDataSettingsManager.showFavoriteSong
-                ) { sort, sortOrder, showFavorites -> Triple(sort, sortOrder, showFavorites) }
-                    .distinctUntilChanged()
-                    .collect { (sort, sortOrder, showFavorites) ->
-                        _sort.value = sort
-                        _sortOrder.value = sortOrder
-                        _showFavoritesOnly.value = showFavorites
-                        getSongs()
-                    }
-            }
+            combine(
+                localDataSettingsManager.sortSong,
+                localDataSettingsManager.sortSongOrder,
+                localDataSettingsManager.showFavoriteSong
+            ) { sort, sortOrder, showFavorites -> Triple(sort, sortOrder, showFavorites) }
+                .distinctUntilChanged()
+                .collect { (sort, sortOrder, showFavorites) ->
+                    _sort.value = sort
+                    _sortOrder.value = sortOrder
+                    _showFavoritesOnly.value = showFavorites
+                    getSongs()
+                }
+        }
 
-            launch {
-                DataRefreshManager.dataSourceChangedEvent.collect { getSongs() }
+        viewModelScope.launch {
+            DataRefreshManager.dataSourceChangedEvent.collect {
+                getSongs()
             }
+        }
 
+        viewModelScope.launch {
             launch {
                 DataRefreshManager.favoriteChanges.collect { (id, isFavorite) ->
                     val song = _allSongs.value.firstOrNull {
@@ -200,20 +199,26 @@ class SongsScreenViewModel @Inject constructor(
         songId: String,
         rating: Int
     ) {
+        // Shown at once; ratingChanges repeats it once the server has it.
+        val song = _allSongs.value.firstOrNull {
+            it.mediaMetadata.id == songId
+        } ?: _searchResults.value.firstOrNull {
+            it.mediaMetadata.id == songId
+        }
+
+        val updatedSong = song?.setRating(rating)
+
+        if (updatedSong != null) {
+            _allSongs.value = _allSongs.value.map { item ->
+                if (item.mediaId == song.mediaId) updatedSong else item
+            }
+            _searchResults.value = _searchResults.value.map { item ->
+                if (item.mediaId == song.mediaId) updatedSong else item
+            }
+        }
+
         viewModelScope.launch {
             songRepository.setSongRating(songId, rating)
-        }
-    }
-
-    fun setSongFavorite(
-        songId: String,
-        favorite: Boolean
-    ) {
-        viewModelScope.launch {
-            if (favorite)
-                starredRepository.starItem(listOf(songId), LibraryType.SONG)
-            else
-                starredRepository.unStarItem(listOf(songId), LibraryType.SONG)
         }
     }
 }

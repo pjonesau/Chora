@@ -292,11 +292,5 @@ fun TvPlaylistDetails(
             onEnqeue = {
                 SongHelper.enqueue(listOf(it), mediaController)
             },
-            onSetFavorite = {
-                viewModel.setSongFavorite(
-                    songId = selectedSong.mediaMetadata.id ?: "",
-                    favorite = it
-                )
-            }
         )
 }

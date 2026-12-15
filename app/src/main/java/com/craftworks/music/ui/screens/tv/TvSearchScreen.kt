@@ -258,11 +258,5 @@ fun TvSearchScreen(
             onEnqeue = {
                 SongHelper.enqueue(listOf(it), mediaController)
             },
-            onSetFavorite = {
-                songsViewModel.setSongFavorite(
-                    songId = selectedSong.mediaMetadata.id ?: "",
-                    favorite = it
-                )
-            }
         )
 }

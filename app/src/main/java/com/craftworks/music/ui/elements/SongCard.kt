@@ -58,9 +58,9 @@ import com.craftworks.music.R
 import com.craftworks.music.data.model.LibraryType
 import com.craftworks.music.data.model.ProviderFeature
 import com.craftworks.music.data.model.ProviderType
-import com.craftworks.music.data.model.favorite
 import com.craftworks.music.data.model.getProvider
 import com.craftworks.music.data.model.id
+import com.craftworks.music.managers.FavoriteManager
 import com.craftworks.music.data.model.providerType
 import com.craftworks.music.player.SongHelper
 import com.craftworks.music.ui.elements.dialogs.AddToPlaylist
@@ -75,7 +75,6 @@ fun HorizontalSongCard(
     modifier: Modifier = Modifier,
     showTrackNumber: Boolean = false,
     onClick: () -> Unit,
-    onSetFavorite: (Boolean) -> Unit,
     extraMenuItems: @Composable (onDismiss: () -> Unit) -> Unit = {},
     viewModel: SongsScreenViewModel = hiltViewModel(),
     mediaController: MediaController?
@@ -84,6 +83,7 @@ fun HorizontalSongCard(
 
     var showAddSongToPlaylistDialog by remember { mutableStateOf(false) }
     var showSongRatingDialog by remember { mutableStateOf(false) }
+    val favorite = FavoriteManager.rememberFavorite(song)
 
     Card(
         onClick = onClick,
@@ -174,15 +174,16 @@ fun HorizontalSongCard(
                             tint = LocalContentColor.current.copy(0.5f),
                             modifier = Modifier.size(16.dp)
                         )
-
-                    if (song.mediaMetadata.favorite == true && (song.mediaMetadata.overallRating as StarRating).starRating <= 0) {
+                    if (favorite.isFavorite)
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.round_favorite_24),
-                            contentDescription = stringResource(R.string.sort_by_favorite),
+                            contentDescription = stringResource(R.string.action_favorited),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            // The row already spaces its items 4dp apart.
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .size(16.dp)
                         )
-                    }
                 }
 
                 Text(
@@ -194,23 +195,10 @@ fun HorizontalSongCard(
                     textAlign = TextAlign.Start
                 )
 
-                if ((song.mediaMetadata.overallRating as StarRating).starRating > 0) {
+                val stars = (song.mediaMetadata.overallRating as? StarRating)?.starRating?.toInt() ?: 0
+                if (stars > 0) {
                     Row {
-                        if (song.mediaMetadata.favorite == true) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.round_favorite_24),
-                                contentDescription = stringResource(R.string.sort_by_favorite),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = " • ",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onBackground.copy(0.75f)
-                            )
-                        }
-
-                        repeat((song.mediaMetadata.overallRating as StarRating).starRating.toInt()) {
+                        repeat(stars) {
                             Icon(
                                 imageVector = Icons.Rounded.Star,
                                 contentDescription = null,
@@ -262,28 +250,31 @@ fun HorizontalSongCard(
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
-                    DropdownMenuItem(
-                        text = {
-                            if (song.mediaMetadata.favorite == true)
-                                Text(stringResource(R.string.action_remove_from_favorites))
-                            else
-                                Text(stringResource(R.string.action_add_to_favorites))
-                        },
-                        onClick = {
-                            onSetFavorite(!(song.mediaMetadata.favorite ?: false))
-                            expanded = false
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector =
-                                    if (song.mediaMetadata.favorite == true)
-                                        ImageVector.vectorResource(R.drawable.round_favorite_24)
-                                    else
-                                        ImageVector.vectorResource(R.drawable.round_favorite_border_24),
-                                contentDescription = null
-                            )
-                        }
-                    )
+                    if (favorite.available) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (favorite.isFavorite) R.string.action_remove_from_favorites
+                                        else R.string.action_add_to_favorites
+                                    )
+                                )
+                            },
+                            onClick = {
+                                favorite.toggle()
+                                expanded = false
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(
+                                        if (favorite.isFavorite) R.drawable.round_favorite_24
+                                        else R.drawable.round_favorite_border_24
+                                    ),
+                                    contentDescription = null
+                                )
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(stringResource(R.string.action_set_rating))
@@ -403,7 +394,6 @@ fun PreviewHorizontalSongCard() {
                     .build()
             ).build(),
         onClick = {},
-        onSetFavorite = {},
         mediaController = null
     )
 }

@@ -12,6 +12,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.HeartRating
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -49,8 +50,8 @@ import com.craftworks.music.data.model.Screen
 import com.craftworks.music.data.model.ScrobbleEvent
 import com.craftworks.music.data.model.SongListSort
 import com.craftworks.music.data.model.SortOrder
-import com.craftworks.music.data.model.favorite
 import com.craftworks.music.data.model.id
+import com.craftworks.music.data.model.providerId
 import com.craftworks.music.data.model.setFavorite
 import com.craftworks.music.data.model.setRating
 import com.craftworks.music.data.repository.AlbumRepository
@@ -59,8 +60,8 @@ import com.craftworks.music.data.repository.LyricsRepository
 import com.craftworks.music.data.repository.PlaylistRepository
 import com.craftworks.music.data.repository.RadioRepository
 import com.craftworks.music.data.repository.SongRepository
-import com.craftworks.music.data.repository.StarredRepository
 import com.craftworks.music.managers.DataRefreshManager
+import com.craftworks.music.managers.FavoriteManager
 import com.craftworks.music.managers.MediaProviderManager
 import com.craftworks.music.managers.TranscodeManager
 import com.craftworks.music.managers.settings.AppearanceSettingsManager
@@ -130,7 +131,6 @@ class ChoraMediaLibraryService : MediaLibraryService() {
     @Inject lateinit var radioRepository: RadioRepository
     @Inject lateinit var playlistRepository: PlaylistRepository
     @Inject lateinit var lyricsRepository: LyricsRepository
-    @Inject lateinit var starredRepository: StarredRepository
 
     companion object {
         private var instance: ChoraMediaLibraryService? = null
@@ -633,8 +633,14 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             val currentItem = player.currentMediaItem
                 ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
 
+            // Favourites ride in userRating as a HeartRating, so a controller may send one here.
+            if (rating is HeartRating)
+                return setCurrentFavorite(currentItem.mediaMetadata, rating.isHeart)
+            if (rating !is StarRating)
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+
             val id = currentItem.mediaMetadata.id ?: ""
-            val newRating = (rating as StarRating).starRating.toInt()
+            val newRating = rating.starRating.toInt()
 
             runBlocking {
                 songRepository.setSongRating(id, newRating)
@@ -649,24 +655,12 @@ class ChoraMediaLibraryService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle
         ): ListenableFuture<SessionResult> {
-            val currentMediaItem = session.player.currentMediaItem
-            val currentMediaId = currentMediaItem?.mediaMetadata?.id
-                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
-
-            when (customCommand.customAction) {
-                ACTION_FAVORITE -> {
-                    serviceIOScope.launch {
-                        starredRepository.starItem(listOf(currentMediaId), LibraryType.SONG)
-                    }
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                }
-                ACTION_UNFAVORITE -> {
-                    serviceIOScope.launch {
-                        starredRepository.unStarItem(listOf(currentMediaId), LibraryType.SONG)
-                    }
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                }
+            val target = when (customCommand.customAction) {
+                ACTION_FAVORITE -> true
+                ACTION_UNFAVORITE -> false
+                else -> return super.onCustomCommand(session, controller, customCommand, args)
             }
+            return setCurrentFavorite(session.player.currentMediaItem?.mediaMetadata, target)
 
             return super.onCustomCommand(session, controller, customCommand, args)
         }
@@ -1062,6 +1056,21 @@ class ChoraMediaLibraryService : MediaLibraryService() {
     //endregion
 
     //region custom buttons
+    /** Favourites go through [FavoriteManager], which the app's own hearts share. */
+    private fun setCurrentFavorite(metadata: MediaMetadata?, target: Boolean): ListenableFuture<SessionResult> {
+        val id = metadata?.id
+        if (id == null || metadata.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION ||
+            !FavoriteManager.isAvailable(metadata.providerId)
+        )
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
+
+        FavoriteManager.set(
+            this, LibraryType.SONG, metadata.providerId, id,
+            target = target, previous = FavoriteManager.isFavorite(metadata)
+        )
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
     private fun updateFavorite(id: String, isFavorite: Boolean) {
         listOf(
             aHomeScreenItems,
@@ -1100,9 +1109,14 @@ class ChoraMediaLibraryService : MediaLibraryService() {
     private fun updateFavoriteButtonForCurrentTrack() {
         if (session == null) return
 
-        val isLiked = player.currentMediaItem?.mediaMetadata?.favorite == true
+        // No heart for radio stations or providers without favourites.
+        val metadata = player.currentMediaItem?.mediaMetadata
+        val available = metadata?.id != null &&
+                metadata.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION &&
+                FavoriteManager.isAvailable(metadata.providerId)
         session?.setMediaButtonPreferences(
-            listOf(buildLikeButton(isLiked = isLiked))
+            if (available) listOf(buildLikeButton(isLiked = FavoriteManager.isFavorite(metadata)))
+            else emptyList()
         )
     }
 

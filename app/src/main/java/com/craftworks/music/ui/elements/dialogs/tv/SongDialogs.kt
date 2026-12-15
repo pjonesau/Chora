@@ -78,7 +78,7 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.craftworks.music.R
-import com.craftworks.music.data.model.favorite
+import com.craftworks.music.managers.FavoriteManager
 import com.craftworks.music.ui.viewmodels.PlaylistScreenViewModel
 
 private enum class DialogMenu { MAIN, ADD_TO_PLAYLIST, NEW_PLAYLIST, SET_RATING }
@@ -96,28 +96,31 @@ fun SongDialog(
     setShowDialog: (Boolean) -> Unit = { },
     onPlayNext: (MediaItem) -> Unit = { },
     onEnqeue: (MediaItem) -> Unit = { },
-    onSetFavorite: (Boolean) -> Unit = { }
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val favorite = FavoriteManager.rememberFavorite(song)
 
     val backgroundColor = MaterialTheme.colorScheme.surface
 
     var dialogMenu by remember { mutableStateOf(DialogMenu.MAIN) }
 
     val (mainFocus, ratingFocus, playlistFocus, newPlaylistFocus) = remember { FocusRequester.createRefs() }
+    // The dialog opens on a long press, with the key still down, so nothing takes focus when it
+    // first appears: a focused entry would be activated by that same press. Coming back from a
+    // submenu is a fresh press, so focus returns to the main menu then.
+    var returningToMain by remember { mutableStateOf(false) }
     LaunchedEffect(dialogMenu) {
         when (dialogMenu) {
-            DialogMenu.MAIN -> mainFocus.requestFocus()
+            DialogMenu.MAIN -> if (returningToMain) mainFocus.requestFocus()
             DialogMenu.ADD_TO_PLAYLIST -> playlistFocus.requestFocus()
             DialogMenu.NEW_PLAYLIST -> newPlaylistFocus.requestFocus()
             DialogMenu.SET_RATING -> ratingFocus.requestFocus()
         }
+        returningToMain = true
     }
 
     var currentRating = (song.mediaMetadata.overallRating as? StarRating)?.starRating?.toInt()?.takeIf { it > 0 } ?: 0
-
-    var isFavorite = remember(song.mediaMetadata) { song.mediaMetadata.favorite ?: false }
 
     Dialog(
         onDismissRequest = {
@@ -222,18 +225,22 @@ fun SongDialog(
                                 }
                             )
 
-                            ListItem(
-                                selected = false,
-                                headlineContent = {
-                                    if (isFavorite)
-                                        Text(stringResource(R.string.action_remove_from_favorites))
-                                    else
-                                        Text(stringResource(R.string.action_add_to_favorites))
-                                },
-                                onClick = {
-                                    onSetFavorite(!isFavorite)
-                                }
-                            )
+                            if (favorite.available)
+                                ListItem(
+                                    selected = false,
+                                    headlineContent = {
+                                        Text(
+                                            stringResource(
+                                                if (favorite.isFavorite) R.string.action_remove_from_favorites
+                                                else R.string.action_add_to_favorites
+                                            )
+                                        )
+                                    },
+                                    onClick = {
+                                        favorite.toggle()
+                                        setShowDialog(false)
+                                    }
+                                )
 
                             ListItem(
                                 selected = false,

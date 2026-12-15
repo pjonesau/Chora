@@ -31,6 +31,8 @@ import com.craftworks.music.R
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun NowPlayingDetails(
+    /** False for providers without favourites and for radio stations. */
+    showFavorite: Boolean = true,
     isFavorite: Boolean = false,
     currentRating: Int = 0,
     onOpenRating: () -> Unit = {},
@@ -42,7 +44,7 @@ fun NowPlayingDetails(
             .padding(horizontal = 12.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        ListItem(
+        if (showFavorite) ListItem(
             modifier = Modifier.clickable { onFavorite(!isFavorite) },
             colors = ListItemDefaults.colors(
                 containerColor = Color.Transparent

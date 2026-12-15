@@ -1,7 +1,6 @@
 package com.craftworks.music.ui.playing
 
 import android.content.res.Configuration
-import android.os.Bundle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -39,10 +38,9 @@ import com.craftworks.music.R
 import com.craftworks.music.data.model.Screen
 import com.craftworks.music.data.model.albumId
 import com.craftworks.music.data.model.artists
-import com.craftworks.music.data.model.favorite
 import com.craftworks.music.managers.settings.OLEDProtectionMode
 import com.craftworks.music.player.ChoraMediaLibraryService
-import com.craftworks.music.player.FavoriteCommands
+import com.craftworks.music.managers.FavoriteManager
 import com.craftworks.music.ui.elements.dialogs.RatingDialog
 import com.craftworks.music.ui.playing.tv.TvNowPlaying
 
@@ -181,16 +179,13 @@ fun NowPlayingContent(
             onDismissRequest = { viewModel.setDetailsOpen(false) },
             sheetState = detailsSheetState,
         ) {
+            val favorite = FavoriteManager.rememberFavorite(metadata)
             NowPlayingDetails(
-                isFavorite = metadata?.favorite == true,
+                showFavorite = favorite.available,
+                isFavorite = favorite.isFavorite,
                 currentRating = (metadata?.overallRating as? StarRating)?.starRating?.toInt() ?: 0,
                 onOpenRating = { showRatingDialog = true },
-                onFavorite = {
-                    if (it)
-                        mediaController?.sendCustomCommand(FavoriteCommands.favorite, Bundle.EMPTY)
-                    else
-                        mediaController?.sendCustomCommand(FavoriteCommands.unfavorite, Bundle.EMPTY)
-                }
+                onFavorite = { favorite.toggle() }
             )
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -220,7 +215,7 @@ fun NowPlayingContent(
 
     if (showRatingDialog)
         RatingDialog(
-            currentRating = (metadata?.overallRating as StarRating).starRating.toInt(),
+            currentRating = (metadata?.overallRating as? StarRating)?.starRating?.toInt() ?: 0,
             onDismiss = { showRatingDialog = false },
             onSetRating = { rating ->
                 mediaController?.setRating(StarRating(5, rating.toFloat()))

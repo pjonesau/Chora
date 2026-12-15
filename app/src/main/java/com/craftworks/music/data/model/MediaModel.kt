@@ -430,8 +430,9 @@ val MediaMetadata.albumId: String?
 val MediaMetadata.providerType: ProviderType?
     get() = extras?.getInt("providerType")?.let{ ProviderType(it) }
 
+// Songs carry it as a HeartRating; albums only have the extra.
 val MediaMetadata.favorite: Boolean?
-    get() = (userRating as? HeartRating)?.isHeart
+    get() = (userRating as? HeartRating)?.isHeart ?: extras?.getBoolean("userFavorite")
 
 fun MediaItem.setFavorite(isFavorite: Boolean): MediaItem {
     return buildUpon()
